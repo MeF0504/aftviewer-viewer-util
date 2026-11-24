@@ -28,6 +28,11 @@ logger = getLogger(GLOBAL_CONF.logname)
 logger.info(f'use tabulate: {is_tabulate}')
 
 
+def qident(name: str) -> str:
+    # SQLite の識別子 (テーブル名など) を "" で囲む。
+    return '"' + name.replace('"', '""') + '"'
+
+
 def show_table(cursor, tables, table_path,
                verbose=True, output=None, **kwargs):
     shift = '  '
@@ -44,8 +49,8 @@ def show_table(cursor, tables, table_path,
         logger.info(f'table: {table}')
 
     if table not in tables:
-        return RM('{} not in tables'.format(table), True)
-    cursor.execute("pragma table_info('{}')".format(table))
+        return RM(f'{table} not in tables', True)
+    cursor.execute(f'pragma table_info({qident(table)})')
     table_info = cursor.fetchall()
 
     if is_csv:
@@ -66,13 +71,14 @@ def show_table(cursor, tables, table_path,
             headers = []
             for tinfo in table_info:
                 headers.append(tinfo[1])
-            cursor.execute('select * from {}'.format(table))
+            cursor.execute(f'select * from {qident(table)}')
         else:
             headers = column.split(',')
             try:
-                cursor.execute('select {} from {}'.format(column, table))
-            except sqlite3.OperationalError:
-                return RM('Incorrect columns: {}'.format(column), True)
+                col2 = ','.join([qident(h) for h in headers])
+                cursor.execute(f'select {col2} from {qident(table)}')
+            except sqlite3.OperationalError as e:
+                return RM(f'Incorrect columns "{column}"; err ({e})', True)
         columns = cursor.fetchall()
         table_items = []
         for col in columns:
@@ -92,13 +98,13 @@ def show_table(cursor, tables, table_path,
             tmp_res = ''
             tmp_res += shift+'|'
             for hd in headers:
-                tmp_res += ' {} |'.format(hd)
+                tmp_res += f' {hd} |'
             res.append(tmp_res)
             for itms in table_items:
                 tmp_res = ''
                 tmp_res += shift+'|'
                 for itm in itms:
-                    tmp_res += ' {} |'.format(itm)
+                    tmp_res += f' {itm} |'
                 res.append(tmp_res)
     if output is None or not verbose:
         return RM('\n'.join(res), False)
@@ -119,7 +125,7 @@ def get_contents_c(cursor, tables, path):
         return sorted(tables), []
     else:
         files = []
-        cursor.execute("pragma table_info('{}')".format(path))
+        cursor.execute(f'pragma table_info({qident(str(path))})')
         table_info = cursor.fetchall()
         for tinfo in table_info:
             name = tinfo[1]
@@ -231,7 +237,7 @@ def show_help():
 def main(fpath: Path, args: Args) -> int:
     database = sqlite3.connect(fpath)
     cursor = database.cursor()
-    cursor.execute("select name from sqlite_master where type='table'")
+    cursor.execute('select name from sqlite_master where type="table"')
     tables = [table[0] for table in cursor.fetchall()]
     fname = fpath.name
 
